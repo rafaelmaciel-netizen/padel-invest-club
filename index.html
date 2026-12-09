@@ -328,13 +328,14 @@ function build(){const L=[],st={},tab={},pos=(ch,i)=>tab[ch].ok?tab[ch].rows[i].
   add({id:'FIN',fase:'Mata-mata',rot:'Final',h:st.S1.win,a:st.S2.win,hl:'Vencedor da Semi 1',al:'Vencedor da Semi 2'});
   M={L,st,tab}}
 
-function demo(){const T0=S?.teams;S=fresh();if(T0?.length)S.teams=cp(T0);S.demo=true;let s=20261212;const rnd=()=>(s=s*16807%2147483647)/2147483647;build();
+function demo(){const T0=S?.teams;S=fresh();if(T0?.length)S.teams=cp(T0);S.demo=true;const rnd=Math.random;build();
   const play=(c,k,st,q)=>{const r=cp(rec(c,k));for(const sd of['h','a']){const t=team(sd==='h'?c.h:c.a);if(!r[sd][0])r[sd][0]=t.el[k][0]||'';if(!r[sd][1])r[sd][1]=t.el[k][1]||'';if(!r[sd][1])r[sd][1]=Object.values(t.el).flat().find(n=>n!==r[sd][0]&&!t.el[k].includes(n))||''}
     if(st===2){r.t=Math.floor(rnd()*1e6);const w=rnd()<.5,lo=Math.floor(rnd()*5);r.sh=w?6:lo;r.sa=w?lo:6}else{r.sh=Math.floor(rnd()*5);r.sa=Math.floor(rnd()*5)}r.st=st;r.q=q||'';(S.jogos[c.id]??={})[k]=r};
-  const C=id=>M.L.find(c=>c.id===id);
-  for(const id of['GA1','GA2','GB1'])for(const[k]of CATS)play(C(id),k,2);
-  play(C('GB2'),'A',2);play(C('GB2'),'B',2);play(C('GB2'),'C',1,'Quadra 1');play(C('GB2'),'D',1,'Quadra 2');
-  play(C('GA3'),'A',2);play(C('GA3'),'C',1,'Quadra 3');play(C('GA3'),'F',1,'Quadra 4')}
+  const C=id=>M.L.find(c=>c.id===id),K=CATS.map(([k])=>k),all=id=>K.forEach(k=>play(C(id),k,2));
+  M.L.filter(c=>c.fase!=='Mata-mata').forEach(c=>all(c.id));build();
+  ['S1','S2','Q5'].forEach(all);build();
+  K.forEach((k,i)=>play(C('T3'),k,i<3?2:1,i<3?'':'Quadra '+(i)));
+  K.forEach((k,i)=>i<2?play(C('FIN'),k,2):i<4&&play(C('FIN'),k,1,'Quadra '+(i-1)));build()}
 
 /* ---------- persistência ---------- */
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
@@ -439,7 +440,7 @@ function gestao(){if(mode==='supa'&&!getCode())return entrada();const c=M.L.find
     return `<button class="li" data-a="sel" data-cid="${x.id}" aria-current="${x.id===c.id}"><small><span>${esc(x.rot)}</span>${s.st===1?'<b>em andamento</b>':s.st===2?'<span>encerrado</span>':''}</small>${ln(x.h,x.hl,s.wh)}${ln(x.a,x.al,s.wa)}</button>`}).join('');
   return `<div class="adm"><header><div class="brand"><div class="cup"><img src="${LOGO.sym}" alt="Diferencial"></div><div><h1>Gestão do <span>torneio</span></h1><p>${mode==='supa'?'Online · tudo gravado no banco do torneio <i id="sync" class="sv"></i>':mode==='db'?(ready?'Sincronizado com o telão':'Conectando à base'):'Modo local: vale só neste navegador'}${S.demo?' · simulação':''}</p></div></div><div class="acts" style="display:flex;gap:10px"><a class="btn go" href="#telao">Abrir telão</a>${mode==='supa'?'<button class="btn sm" data-a="sair">Sair</button>':''}</div></header>
   <div class="gs"><nav class="tabs">${[['jogos','Confrontos e placar'],['equipes','Equipes, cores e chaves']].map(([v,l])=>`<button class="btn" data-a="tab" data-v="${v}" aria-pressed="${ui.tab===v}">${l}</button>`).join('')}
-  <span style="flex:1"></span>${mode==='supa'?'':'<button class="btn sm" data-a="sim">Carregar simulação</button>'}<button class="btn sm" data-a="zero">${ui.zero?'Confirmar: apagar todos os placares':'Zerar torneio'}</button></nav>
+  <span style="flex:1"></span><button class="btn sm" data-a="sim" title="Gera placares aleatórios para ver como ficam o painel e o telão">${ui.sim?'Confirmar: trocar os placares pela simulação':'Simular resultados'}</button><button class="btn sm" data-a="zero">${ui.zero?'Confirmar: apagar todos os placares':'Zerar torneio'}</button></nav>
   ${nA!==3?`<p class="al">Cada chave precisa de 3 equipes. Hoje a Chave A tem ${nA} e a Chave B tem ${6-nA}.</p>`:''}
   ${ui.tab==='jogos'?`<div class="g2"><div><p class="lh">Chave A</p>${lista('Chave A')}<p class="lh">Chave B</p>${lista('Chave B')}<p class="lh">Mata-mata</p>${lista('Mata-mata')}</div>${editor(c)}</div>`
   :`<div class="sheet ${rostErr?'err':''}"><div><b>Jogadores e capitães vêm da planilha</b><span>${!SHEET.csv||SHEET.csv.startsWith('__')?'Planilha ainda não ligada.':rostErr?'Não consegui ler a planilha agora ('+esc(rostErr)+'). Mostrando a última versão salva.':ROST?'Lida às '+new Date(rostAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. O Google leva até 5 minutos para mostrar uma mudança da planilha.':'Lendo a planilha…'}</span></div><a class="btn sm" href="${SHEET.edit}" target="_blank" rel="noopener">Abrir planilha</a></div>
@@ -457,7 +458,7 @@ function render(){aplicarPlanilha();if(mode==='supa'&&!ready){$('#app').innerHTM
 const cur=()=>M.L.find(x=>x.id===ui.cid)||M.L[0];
 const mut=(k,fn)=>{const c=cur(),r=cp(rec(c,k));if(fn(r)===false)return;(S.jogos[c.id]??={})[k]=r;S.demo=false;commit()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const d=b.dataset;
-  if(d.a!=='zero'&&ui.zero){ui.zero=0}
+  if(d.a!=='zero'&&ui.zero){ui.zero=0}if(d.a!=='sim'&&ui.sim){ui.sim=0}
   if(d.a==='tab'){ui.tab=d.v;render()}
   else if(d.a==='sel'){ui.cid=d.cid;render()}
   else if(d.a==='full'){try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())?.catch(()=>toast('Tela cheia indisponível aqui. Use F11.'))}catch(x){toast('Tela cheia indisponível aqui. Use F11.')}}
@@ -466,7 +467,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   else if(d.a==='pa'){const el=document.getElementById(`pa-${d.t}-${d.cat}`);if(el&&el.value.trim())addPl(d.t,d.cat,el.value.trim())}
   else if(d.a==='st')mut(d.cat,r=>{if(d.v==='2'&&r.sh===r.sa){toast('Placar empatado: defina quem venceu antes de encerrar.');return false}if(d.v==='2'&&(!r.h[0]||!r.h[1]||!r.a[0]||!r.a[1]))toast('Partida encerrada com dupla incompleta. Confira os jogadores.');if(d.v==='1'&&!assign(r,cur(),d.cat))return false;r.st=+d.v;if(r.st===2)r.t=Date.now()})
   else if(d.a==='sair'){setCode('');ui.tem=undefined;render()}
-  else if(d.a==='sim'){demo();commit();toast('Simulação carregada.')}
+  else if(d.a==='sim'){if(!ui.sim){ui.sim=1;render()}else{ui.sim=0;demo();commit();toast('Simulação carregada. Clique de novo para sortear outros placares, ou em Zerar torneio para limpar.')}}
   else if(d.a==='zero'){if(!ui.zero){ui.zero=1;render()}else{ui.zero=0;const T=S.teams;S=fresh();S.teams=T;commit();toast('Placares apagados. Equipes mantidas.')}}
   else if(d.a==='sort'){const T=S.teams.map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]);T.forEach(([,t],i)=>t.chave=i<3?'A':'B');commit();toast('Chaves sorteadas.')}});
 document.addEventListener('change',e=>{const el=e.target,d=el.dataset;if(!d.f)return;const v=el.value.trim();
