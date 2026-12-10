@@ -170,6 +170,7 @@ h1,h2,h3,p{margin:0}
 .ro{display:flex;align-items:center;min-height:40px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);color:var(--ink);font-weight:700}
 .pl{list-style:none;margin:0;padding:0;display:grid;gap:4px}.pl li{padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.04);font-weight:700;font-size:14px}.pl0{margin:0;color:var(--mut);font-size:13px}
 .sheet{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 16px;margin-bottom:12px;border:1px solid rgba(249,109,12,.35);border-radius:12px;background:rgba(249,109,12,.07)}.sheet b{display:block;font-size:15px}.sheet span{color:var(--mut);font-size:13px}.sheet.err{border-color:#e0533c;background:rgba(224,83,60,.08)}
+.aviso{margin:0 0 12px;padding:12px 16px;border-radius:12px;border:1px solid #e0533c;background:rgba(224,83,60,.12);font-size:14px}.aviso b{display:block;font-size:15px}.aviso span{display:block;color:var(--mut);margin-top:4px;font-size:13px}.aviso.ok{border-color:rgba(249,109,12,.4);background:rgba(249,109,12,.08)}
 .pr{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;margin-bottom:6px}
 .pr.add{grid-template-columns:minmax(0,1fr) auto}
 .pr input[type=text]{min-height:40px;padding:6px 10px}
@@ -340,7 +341,7 @@ function demo(){const T0=S?.teams;S=fresh();if(T0?.length)S.teams=cp(T0);S.demo=
 /* ---------- persistência ---------- */
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
 let base=null,lastUpd=null,pending=0,deferred=false;
-async function api(path,opt={}){const r=await fetch(SUPA.url+path,{...opt,headers:{apikey:SUPA.key,'Content-Type':'application/json',...(opt.headers||{})}});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('erro '+r.status));return j}
+async function api(path,opt={}){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),12000);let r;try{r=await fetch(SUPA.url+path,{...opt,signal:ac.signal,cache:'no-store',headers:{apikey:SUPA.key,'Content-Type':'application/json',...(opt.headers||{})}})}catch(e){throw new Error(e.name==='AbortError'?'o banco demorou para responder':'sem internet')}finally{clearTimeout(tm)}const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('erro '+r.status));return j}
 const rpc=(fn,args)=>api('/rest/v1/rpc/'+fn,{method:'POST',body:JSON.stringify(args||{})});
 function diff(a,b){const o=[],J=JSON.stringify,ks=new Set([...Object.keys(a||{}),...Object.keys(b||{})]);ks.delete('upd');
   for(const k of ks){const x=a?.[k],y=b?.[k];if(J(x)===J(y))continue;
@@ -348,13 +349,32 @@ function diff(a,b){const o=[],J=JSON.stringify,ks=new Set([...Object.keys(a||{})
     else if(k==='teams'&&Array.isArray(x)&&Array.isArray(y)&&x.length===y.length){y.forEach((t,i)=>{if(J(t)!==J(x[i]))o.push({p:['teams',String(i)],v:t})})}
     else o.push(y===undefined?{p:[k],del:true}:{p:[k],v:y})}
   return o.length>40?[{p:[],v:b}]:o}
-function saveOnline(){const ops=diff(base,S);base=cp(S);render();if(!ops.length)return;pending++;$('#sync')?.classList.add('on');
-  rpc('pic_salvar',{codigo:getCode(),ops}).then(res=>{if(res?.erro==='codigo'){setCode('');ui.tem=undefined;toast('Código de acesso recusado. Entre de novo.');lastUpd=null;return}if(pending===1){S=res.data;base=cp(res.data);lastUpd=res.upd}})
-  .catch(e=>{toast('Não gravou: '+e.message+'. Confira a internet e tente de novo.');lastUpd=null})
-  .finally(()=>{pending--;if(!pending){$('#sync')?.classList.remove('on');render()}})}
-async function poll(){if(pending)return;try{const r=await api('/rest/v1/estado?id=eq.torneio&select=data,upd');const x=r?.[0];if(!x||x.upd===lastUpd||pending)return;
-  S=x.data;base=cp(x.data);lastUpd=x.upd;const first=!ready;ready=true;const f=document.activeElement;if(!first&&f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)){deferred=true;return}render()}
-  catch(e){if(!ready)$('#app').innerHTML='<p class="hint" style="padding:40px;text-align:center">Sem conexão com o banco do torneio. Tentando de novo…</p>'}}
+const QK='pic-fila';let fila=[],enviando=false,seq=0,semRede=false,erroEnvio='';
+try{fila=JSON.parse(localStorage.getItem(QK)||'[]');if(!Array.isArray(fila))fila=[]}catch(e){fila=[]}
+function salvaFila(){try{localStorage.setItem(QK,JSON.stringify(fila))}catch(e){}}
+function applyOps(d,ops){d=cp(d||{});for(const o of ops){const p=o.p||[];if(!p.length){d=cp(o.v);continue}let x=d;
+  for(let i=0;i<p.length-1;i++){if(typeof x[p[i]]!=='object'||x[p[i]]===null)x[p[i]]={};x=x[p[i]]}
+  const k=p[p.length-1];if(o.del){if(Array.isArray(x))x.splice(+k,1);else delete x[k]}else x[k]=cp(o.v)}return d}
+function rede(ok,msg){const antes=semRede+'|'+erroEnvio;semRede=!ok;erroEnvio=ok?'':(msg||erroEnvio);if(antes!==semRede+'|'+erroEnvio)render()}
+function upSync(){$('#sync')?.classList.toggle('on',enviando||fila.length>0)}
+function saveOnline(){const ops=diff(base,S);base=cp(S);if(ops.length){seq++;fila.push(...ops);salvaFila()}render();if(ops.length)enviar()}
+async function enviar(){if(enviando||!fila.length||!getCode())return;enviando=true;seq++;const lote=fila.slice();upSync();let seguir=false;
+  try{const res=await rpc('pic_salvar',{codigo:getCode(),ops:lote});
+    if(res?.erro==='codigo'){setCode('');ui.tem=undefined;toast('Código recusado. Entre de novo: as alterações continuam guardadas neste aparelho.')}
+    else if(res?.erro==='travado'){rede(false,'acesso travado por tentativas erradas de código; tentando de novo')}
+    else if(res?.data){fila.splice(0,lote.length);salvaFila();lastUpd=res.upd;S=applyOps(res.data,fila);base=cp(S);rede(true);seguir=fila.length>0}
+    else throw new Error('resposta inesperada do banco')}
+  catch(e){rede(false,e.message)}
+  finally{enviando=false;seq++;upSync();render();if(seguir)enviar()}}
+async function poll(){if(enviando)return;if(fila.length&&ready&&getCode()){enviar();return}const s0=seq;
+  try{const r=await api('/rest/v1/estado?id=eq.torneio&select=data,upd');const x=r?.[0];if(!x)throw new Error('torneio não encontrado no banco');
+    if(seq!==s0||enviando)return;if(!fila.length)rede(true);if(x.upd===lastUpd&&ready)return;
+    S=applyOps(x.data,fila);base=cp(S);lastUpd=x.upd;const first=!ready;ready=true;const f=document.activeElement;if(!first&&f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)){deferred=true;return}render()}
+  catch(e){if(!ready)$('#app').innerHTML='<p class="hint" style="padding:40px;text-align:center">Sem conexão com o banco do torneio. Tentando de novo…</p>';else rede(false,e.message)}}
+function aviso(){if(mode!=='supa')return '';const n=fila.length;
+  if(!n&&!semRede)return '';
+  if(!n)return `<div class="aviso">Sem conexão com o banco agora (${esc(erroEnvio)}). O telão pode ficar alguns segundos atrasado. Tentando de novo sozinho.</div>`;
+  return `<div class="aviso ${semRede?'':'ok'}"><b>${n===1?'1 alteração':n+' alterações'} ${semRede?'guardada(s) neste aparelho, aguardando a internet':'sendo enviada(s)'}</b>${semRede?`<span>Pode continuar marcando os pontos normalmente. Está tudo salvo neste aparelho e será enviado sozinho quando a conexão voltar. Não use "Sair" nem limpe o navegador até este aviso sumir.${erroEnvio?' Motivo: '+esc(erroEnvio)+'.':''}</span>`:''}</div>`}
 document.addEventListener('focusout',()=>setTimeout(()=>{const f=document.activeElement;if(deferred&&!(f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName))){deferred=false;render()}},50));
 function commit(){if(mode==='supa'){if(!ready){toast('Carregando o torneio. Tente de novo em instantes.');return}if(!getCode()){render();return}S.upd=Date.now();saveOnline();return}
   if(mode==='db'&&!ready){toast('Conectando à base. Tente de novo em instantes.');return}S.upd=Date.now();render();
@@ -401,7 +421,7 @@ function telao(){const live=M.L.filter(c=>M.st[c.id].st===1),fin=M.st.FIN,ch=fin
   tk.sort((a,b)=>b[0]-a[0]);const tks=tk.length?tk.slice(0,14).map(x=>x[1]).join('<i>•</i>')+'<i>•</i>':'Aguardando o fim das primeiras partidas<i>•</i>Vence o confronto a equipe que ganhar mais categorias<i>•</i>';
   const pd=(tid,p,cl)=>tid?`<div class="pd ${cl}" style="${tcss(team(tid))}"><b>${p}º</b><span>${esc(sname(team(tid)))}</span></div>`:'<div></div>';
   return `<div class="wrapS"><div class="stage"><header><div class="brand"><div class="cup"><img src="${LOGO.sym}" alt="Diferencial"></div><div><h1>Padel <span>Invest Club</span></h1><p>Diferencial Imóveis · 12 de dezembro${S.demo?' · simulação':''}</p></div></div>
-  <div class="hstats">${nlive?'<div class="live"><i class="dot"></i>AO VIVO</div>':''}<div class="pill"><div class="k">Fase</div><div class="v">${fase}</div></div><div class="pill hot"><div class="k">Quadras em uso</div><div class="v">${nlive} de ${QS.length}</div></div>
+  <div class="hstats">${mode==='supa'&&semRede?'<div class="pill"><div class="k">Conexão</div><div class="v" style="color:#ffb35c">reconectando</div></div>':''}${nlive?'<div class="live"><i class="dot"></i>AO VIVO</div>':''}<div class="pill"><div class="k">Fase</div><div class="v">${fase}</div></div><div class="pill hot"><div class="k">Quadras em uso</div><div class="v">${nlive} de ${QS.length}</div></div>
   <button class="ghost" data-a="full">Tela cheia</button><a class="ghost" href="#gestao">Gestão</a></div></header>
   <main><section class="panel"><div class="ptitle"><h2>${ch?'Campeã':'Quadras'}</h2><span>${ch?'':'4 quadras · vence o confronto quem ganhar mais das 5 categorias'}</span></div>
   ${ch?`<div class="champ" style="${tcss(ch)}"><canvas id="cv"></canvas>${TROPHY('#D4AF37')}<p>Campeã do Padel Invest Club</p><h2>${esc(sname(ch))}</h2><div class="pod">${pd(fin.los,2,'p2')}${pd(fin.win,1,'p1')}${pd(M.st.T3.win,3,'p3')}</div></div>`
@@ -438,7 +458,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='fl')return;e.prev
 function gestao(){if(mode==='supa'&&!getCode())return entrada();const c=M.L.find(x=>x.id===ui.cid)||M.L[0],nA=S.teams.filter(t=>t.chave==='A').length;
   const lista=f=>M.L.filter(x=>x.fase===f).map(x=>{const s=M.st[x.id],ln=(tid,lbl,w)=>`<i style="${tcss(team(tid))}"></i><span${tid?'':' class="los" style="font-size:14px;text-transform:none"'}>${tid?esc(sname(team(tid))):esc(lbl)}</span><em>${x.h&&x.a?w:''}</em>`;
     return `<button class="li" data-a="sel" data-cid="${x.id}" aria-current="${x.id===c.id}"><small><span>${esc(x.rot)}</span>${s.st===1?'<b>em andamento</b>':s.st===2?'<span>encerrado</span>':''}</small>${ln(x.h,x.hl,s.wh)}${ln(x.a,x.al,s.wa)}</button>`}).join('');
-  return `<div class="adm"><header><div class="brand"><div class="cup"><img src="${LOGO.sym}" alt="Diferencial"></div><div><h1>Gestão do <span>torneio</span></h1><p>${mode==='supa'?'Online · tudo gravado no banco do torneio <i id="sync" class="sv"></i>':mode==='db'?(ready?'Sincronizado com o telão':'Conectando à base'):'Modo local: vale só neste navegador'}${S.demo?' · simulação':''}</p></div></div><div class="acts" style="display:flex;gap:10px"><a class="btn go" href="#telao">Abrir telão</a>${mode==='supa'?'<button class="btn sm" data-a="sair">Sair</button>':''}</div></header>
+  return `<div class="adm"><header><div class="brand"><div class="cup"><img src="${LOGO.sym}" alt="Diferencial"></div><div><h1>Gestão do <span>torneio</span></h1><p>${mode==='supa'?'Online · tudo gravado no banco do torneio <i id="sync" class="sv"></i>':mode==='db'?(ready?'Sincronizado com o telão':'Conectando à base'):'Modo local: vale só neste navegador'}${S.demo?' · simulação':''}</p></div></div><div class="acts" style="display:flex;gap:10px"><a class="btn go" href="#telao">Abrir telão</a>${mode==='supa'?'<button class="btn sm" data-a="sair">Sair</button>':''}</div></header>${aviso()}
   <div class="gs"><nav class="tabs">${[['jogos','Confrontos e placar'],['equipes','Equipes, cores e chaves']].map(([v,l])=>`<button class="btn" data-a="tab" data-v="${v}" aria-pressed="${ui.tab===v}">${l}</button>`).join('')}
   <span style="flex:1"></span><button class="btn sm" data-a="sim" title="Gera placares aleatórios para ver como ficam o painel e o telão">${ui.sim?'Confirmar: trocar os placares pela simulação':'Simular resultados'}</button><button class="btn sm" data-a="zero">${ui.zero?'Confirmar: apagar todos os placares':'Zerar torneio'}</button></nav>
   ${nA!==3?`<p class="al">Cada chave precisa de 3 equipes. Hoje a Chave A tem ${nA} e a Chave B tem ${6-nA}.</p>`:''}
@@ -466,8 +486,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   else if(d.a==='prm'){const t=team(d.t),n=t.el[d.cat].splice(+d.i,1)[0];commit();toast(n+' saiu da equipe '+sname(t)+'.')}
   else if(d.a==='pa'){const el=document.getElementById(`pa-${d.t}-${d.cat}`);if(el&&el.value.trim())addPl(d.t,d.cat,el.value.trim())}
   else if(d.a==='st')mut(d.cat,r=>{if(d.v==='2'&&r.sh===r.sa){toast('Placar empatado: defina quem venceu antes de encerrar.');return false}if(d.v==='2'&&(!r.h[0]||!r.h[1]||!r.a[0]||!r.a[1]))toast('Partida encerrada com dupla incompleta. Confira os jogadores.');if(d.v==='1'&&!assign(r,cur(),d.cat))return false;r.st=+d.v;if(r.st===2)r.t=Date.now()})
-  else if(d.a==='sair'){setCode('');ui.tem=undefined;render()}
-  else if(d.a==='sim'){if(!ui.sim){ui.sim=1;render()}else{ui.sim=0;demo();commit();toast('Simulação carregada. Clique de novo para sortear outros placares, ou em Zerar torneio para limpar.')}}
+  else if(d.a==='sair'){if(fila.length){toast('Ainda há alterações aguardando envio. Espere o aviso sumir antes de sair.');return}setCode('');ui.tem=undefined;render()}
+  else if(d.a==='sim'){if(!S.demo&&Object.keys(S.jogos||{}).length){ui.sim=0;toast('Já existem jogos reais registrados. A simulação só funciona com o torneio zerado.');render();return}if(!ui.sim){ui.sim=1;render()}else{ui.sim=0;demo();commit();toast('Simulação carregada. Clique de novo para sortear outros placares, ou em Zerar torneio para limpar.')}}
   else if(d.a==='zero'){if(!ui.zero){ui.zero=1;render()}else{ui.zero=0;const T=S.teams;S=fresh();S.teams=T;commit();toast('Placares apagados. Equipes mantidas.')}}
   else if(d.a==='sort'){const T=S.teams.map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]);T.forEach(([,t],i)=>t.chave=i<3?'A':'B');commit();toast('Chaves sorteadas.')}});
 document.addEventListener('change',e=>{const el=e.target,d=el.dataset;if(!d.f)return;const v=el.value.trim();
