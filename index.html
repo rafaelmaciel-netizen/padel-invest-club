@@ -197,6 +197,9 @@ h1,h2,h3,p{margin:0}
 @keyframes fup{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .flow .fim{grid-template-rows:auto auto}.flow .hero h2{font-size:96px}.flow .rank{grid-template-columns:1fr 1fr}
 @media (prefers-reduced-motion:reduce){.fim .fbg,.hero h2,.hero .kick,.hero .cap,.ath,.rk{animation:none}}
+.rod{border:1px solid rgba(249,109,12,.28);border-radius:14px;padding:10px;margin-top:12px;background:rgba(249,109,12,.04)}
+.rodh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 8px}.rodh b{display:block;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}.rodh span{font-size:13px;color:var(--mut)}
+.rod>.m{margin-top:8px}
 .pr{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;margin-bottom:6px}
 .pr.add{grid-template-columns:minmax(0,1fr) auto}
 .pr input[type=text]{min-height:40px;padding:6px 10px}
@@ -274,7 +277,8 @@ select.warn{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 <div id="toast" role="status"></div>
 <script>
 {
-const CATS=[['A','Masculino A','Masc A'],['B','Masculino B','Masc B'],['C','Masculino C','Masc C'],['D','Masculino D','Masc D'],['F','Feminina','Feminina']];
+const CATS=[['F','Feminina','Feminina'],['B','Masculino B','Masc B'],['C','Masculino C','Masc C'],['D','Masculino D','Masc D'],['A','Masculino A','Masc A']];
+const RODADAS=[['F','B'],['C','D'],['A']];
 const CORES={preta:['Preta','#050505','#a9a9a9'],verde:['Verde','#1fa55a','#1fa55a'],branca:['Branca','#f4f4ef','#f4f4ef'],laranja:['Laranja','#ff7a1a','#ff7a1a'],amarela:['Amarela','#ffd21f','#ffd21f'],azul:['Azul','#2f7fe0','#2f7fe0']};
 const ROSTER=[];
 const KEY='padel-invest-club-v1';
@@ -418,7 +422,8 @@ async function connect(){if(ONLINE){mode='supa';poll();setInterval(poll,1500);sy
 
 /* ---------- peças comuns ---------- */
 const TROPHY=c=>`<svg viewBox="0 0 48 48" fill="none" stroke="${c}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 6h20v12a10 10 0 0 1-20 0z" fill="${c}" fill-opacity=".2"/><path d="M14 9H6c0 8 3 11 9 12M34 9h8c0 8-3 11-9 12M24 28v8M15 42h18l-2-6H17z"/></svg>`;
-const sname=t=>t?(CORES[t.cor]?CORES[t.cor][0]:t.nome):'';
+const temNome=t=>!!(t?.nome&&t.nome.trim()&&!/^equipe\s*\d+$/i.test(t.nome.trim()));
+const sname=t=>t?(temNome(t)?t.nome.trim():CORES[t.cor]?CORES[t.cor][0]:t.nome):'';
 const short=n=>{const p=String(n).trim().split(/\s+/);return n.length>18&&p.length>2?p[0]+' '+p[p.length-1]:n};
 const stTxt=s=>s===1?'<span style="color:var(--red)">em quadra</span>':s===2?'encerrado':'a seguir';
 function band(c,s){const sd=(t,x)=>`<div class="side ${x}${s.win&&s.win!==t.id?' dim':''}" style="${tcss(t)}"><small>${t.cor?'Equipe':'&nbsp;'}</small><span class="tn">${esc(sname(t))}</span><small>${t.cap?'Cap. '+esc(t.cap):'&nbsp;'}</small></div>`;
@@ -446,7 +451,7 @@ function fim(){const f=M.st.FIN,t3=M.st.T3,q5=M.st.Q5,ch=team(f.win);
   const card=([p,id])=>{const t=id&&team(id);if(!t)return `<div class="rk vazio"><b class="rp">${p}º</b><span class="rn">a definir</span></div>`;
     const at=atletas(t);return `<div class="rk m${p}" style="${tcss(t)}"><i class="rbar"></i><div class="rh"><b class="rp">${p}º</b><div><span class="rn">${esc(sname(t))}</span>${t.cap?`<small>Cap. ${esc(t.cap)}</small>`:''}</div></div><ul class="ra">${at.map(n=>`<li>${esc(short(n))}</li>`).join('')}</ul></div>`};
   return `<main class="fim" style="${tcss(ch)}"><div class="fbg"></div><canvas id="cv"></canvas>
-  <section class="hero"><p class="kick">Campeã do Padel Invest Club · 2026</p><h2>${esc(sname(ch))}</h2>${ch.cap?`<p class="cap">Capitão ${esc(ch.cap)}</p>`:''}
+  <section class="hero"><p class="kick">Campeã do Padel Invest Club · 2026</p><h2 style="font-size:${Math.max(90,Math.min(220,Math.floor(2400/Math.max(6,sname(ch).length))))}px">${esc(sname(ch))}</h2>${ch.cap?`<p class="cap">Capitão ${esc(ch.cap)}</p>`:''}
   <div class="ath">${atletas(ch).map(n=>`<span>${esc(n)}</span>`).join('')}</div></section>
   <section class="rank">${pos.map(card).join('')}</section></main>`}
 try{new Image().src='final.jpg'}catch(e){}
@@ -477,11 +482,12 @@ function opts(tid,k,cur){const t=team(tid),own=t.el[k],o=n=>`<option${n===cur?' 
   const all=Object.values(t.el).flat();
   return `<option value="">— escolher jogador —</option>${own.length?`<optgroup label="Da categoria">${own.map(o).join('')}</optgroup>`:''}<optgroup label="Outras categorias da equipe">${others}</optgroup>${cur&&!all.includes(cur)?o(cur):''}`}
 function editor(c){const s=M.st[c.id];if(!c.h||!c.a)return `<section class="panel ed"><div class="ptitle"><h2>${esc(c.rot)}</h2></div><p class="hint">${esc(c.hl)} × ${esc(c.al)}. As equipes entram aqui sozinhas quando a fase anterior terminar.</p></section>`;
-  return `<section class="panel ed">${band(c,s)}<p class="hint">${s.st===2?'Confronto encerrado. Vencedora: Equipe '+esc(sname(team(s.win)))+'.':'Escolha a dupla que o capitão escalou: só ela aparece no telão. Campo em vermelho = falta jogador. Ao iniciar, a partida vai para a quadra escolhida ou para a primeira livre.'}</p>
-  ${CATS.map(([k,nome])=>{const r=rec(c,k),side=(sd,T)=>`<div class="sd" style="${tcss(T)}"><i></i>${[0,1].map(i=>`<select id="p-${c.id}-${k}-${sd}${i}" aria-label="Jogador ${i+1} da Equipe ${esc(sname(T))}" class="${r[sd][i]?'':'warn'}" data-f="pl" data-cat="${k}" data-s="${sd}" data-i="${i}">${opts(T.id,k,r[sd][i])}</select>`).join('')}
+  return `<section class="panel ed">${band(c,s)}<p class="hint">${s.st===2?'Confronto encerrado. Vencedora: '+esc(sname(team(s.win)))+'.':'Escolha a dupla que o capitão escalou: só ela aparece no telão. Campo em vermelho = falta jogador. Ordem do confronto: Rodada 1 (Feminina + Masc B), Rodada 2 (Masc C + Masc D), Rodada 3 (Masc A). Cada rodada usa 2 quadras ao mesmo tempo; dá para mudar a quadra ou iniciar uma partida avulsa se precisar.'}</p>
+  ${RODADAS.map((ks,ri)=>{const rs=ks.map(k=>rec(c,k)),pend=rs.some(r=>r.st===0),nm=ks.map(k=>CATS.find(x=>x[0]===k)[1]).join(' + ');
+  return `<div class="rod"><div class="rodh"><div><b>Rodada ${ri+1}</b><span>${nm}${ks.length>1?' · 2 quadras ao mesmo tempo':''}</span></div>${pend&&s.st!==2?`<button class="btn go sm" data-a="rod" data-r="${ri}">${ks.length>1&&rs.every(r=>r.st===0)?'Iniciar as 2 partidas':'Iniciar rodada'}</button>`:''}</div>${CATS.filter(([k])=>ks.includes(k)).map(([k,nome])=>{const r=rec(c,k),side=(sd,T)=>`<div class="sd" style="${tcss(T)}"><i></i>${[0,1].map(i=>`<select id="p-${c.id}-${k}-${sd}${i}" aria-label="Jogador ${i+1} da Equipe ${esc(sname(T))}" class="${r[sd][i]?'':'warn'}" data-f="pl" data-cat="${k}" data-s="${sd}" data-i="${i}">${opts(T.id,k,r[sd][i])}</select>`).join('')}
      <div class="ptsb"><button class="btn" data-a="pt" data-cat="${k}" data-s="${sd}" data-d="-1" aria-label="Tirar game">−</button><b>${r['s'+sd]}</b><button class="btn" data-a="pt" data-cat="${k}" data-s="${sd}" data-d="1" aria-label="Somar game">+</button></div></div>`;
    return `<div class="m st${r.st}"><div class="mh"><h3>${nome} <span class="stp s${r.st}">${r.st===1?'<i class="dot"></i>ao vivo':r.st===2?'encerrada':'aguardando'}</span></h3><select id="q-${c.id}-${k}" aria-label="Quadra" data-f="q" data-cat="${k}" style="width:auto"><option value="">Quadra automática</option>${QS.map(q=>{const b=ocup(q,c.id,k);return `<option${r.q===q?' selected':''}${b&&r.st===1?' disabled':''}>${q}${b?' (ocupada: '+b.ab+')':''}</option>`}).join('')}</select>
-   ${r.st===0?`<button class="btn go sm" data-a="st" data-cat="${k}" data-v="1">Iniciar</button>`:r.st===1?`<button class="btn sm" data-a="st" data-cat="${k}" data-v="0">Cancelar início</button><button class="btn go sm" data-a="st" data-cat="${k}" data-v="2">Encerrar</button>`:`<button class="btn sm" data-a="st" data-cat="${k}" data-v="1">Reabrir</button>`}</div>${side('h',team(c.h))}${side('a',team(c.a))}</div>`}).join('')}</section>`}
+   ${r.st===0?`<button class="btn go sm" data-a="st" data-cat="${k}" data-v="1">Iniciar</button>`:r.st===1?`<button class="btn sm" data-a="st" data-cat="${k}" data-v="0">Cancelar início</button><button class="btn go sm" data-a="st" data-cat="${k}" data-v="2">Encerrar</button>`:`<button class="btn sm" data-a="st" data-cat="${k}" data-v="1">Reabrir</button>`}</div>${side('h',team(c.h))}${side('a',team(c.a))}</div>`}).join('')}</div>`}).join('')}</section>`}
 function entrada(){if(ui.tem===undefined){ui.tem=null;rpc('pic_tem_codigo').then(v=>{ui.tem=!!v;render()}).catch(()=>{ui.tem=undefined;toast('Sem conexão com o banco do torneio.')})}
   const novo=ui.tem===false;
   return `<div class="adm"><header><div class="brand"><div class="cup"><img src="${LOGO.sym}" alt="Diferencial"></div><div><h1>Gestão do <span>torneio</span></h1><p>Padel Invest Club · acesso da organização</p></div></div><a class="btn" href="#telao">Ver telão</a></header>
@@ -503,7 +509,7 @@ function gestao(){if(mode==='supa'&&!getCode())return entrada();const c=M.L.find
   <div class="tabs"><button class="btn" data-a="sort">Sortear chaves</button><span class="hint">Mudar a chave de uma equipe apaga os placares dos confrontos que deixam de existir.</span></div><div class="tg">${S.teams.map(t=>`<section class="panel tc" style="${tcss(t)}"><div class="hd"><span>${esc(sname(t))}</span><small>CHAVE ${t.chave}</small></div><div class="bd">
    <div class="r2"><label>Cor da equipe<select id="tc-${t.id}" data-f="tc" data-t="${t.id}"><option value="">Sem cor</option>${Object.entries(CORES).map(([k,v])=>`<option value="${k}"${t.cor===k?' selected':''}>${v[0]}</option>`).join('')}</select></label>
    <label>Chave<select id="th-${t.id}" data-f="th" data-t="${t.id}"><option${t.chave==='A'?' selected':''}>A</option><option${t.chave==='B'?' selected':''}>B</option></select></label>
-   <label>Nome sem cor<input type="text" id="tn-${t.id}" value="${esc(t.nome)}" data-f="tn" data-t="${t.id}"></label><label>Capitão<span class="ro">${esc(t.cap)||'—'}</span></label></div>
+   <label>Nome da equipe<input type="text" id="tn-${t.id}" value="${temNome(t)?esc(t.nome):''}" placeholder="Ex.: ${CORES[t.cor]?.[0]||'nome'} (vazio = nome da cor)" maxlength="22" data-f="tn" data-t="${t.id}"></label><label>Capitão<span class="ro">${esc(t.cap)||'—'}</span></label></div>
    <div class="cats">${CATS.map(([k,nome])=>`<div class="ce"><b>${nome}<span>${t.el[k].length} ${t.el[k].length===1?'jogador':'jogadores'}</span></b>${t.el[k].length?`<ul class="pl">${t.el[k].map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'<p class="pl0">Ninguém nesta categoria</p>'}</div>`).join('')}</div></div></section>`).join('')}</div>`}</div></div>`}
 
 /* ---------- render e eventos ---------- */
@@ -522,6 +528,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   else if(d.a==='prm'){const t=team(d.t),n=t.el[d.cat].splice(+d.i,1)[0];commit();toast(n+' saiu da equipe '+sname(t)+'.')}
   else if(d.a==='pa'){const el=document.getElementById(`pa-${d.t}-${d.cat}`);if(el&&el.value.trim())addPl(d.t,d.cat,el.value.trim())}
   else if(d.a==='st')mut(d.cat,r=>{if(d.v==='2'&&r.sh===r.sa){toast('Placar empatado: defina quem venceu antes de encerrar.');return false}if(d.v==='2'&&(!r.h[0]||!r.h[1]||!r.a[0]||!r.a[1]))toast('Partida encerrada com dupla incompleta. Confira os jogadores.');if(d.v==='1'&&!assign(r,cur(),d.cat))return false;r.st=+d.v;if(r.st===2)r.t=Date.now()})
+  else if(d.a==='rod'){const c=cur(),ks=RODADAS[+d.r].filter(k=>rec(c,k).st===0);
+    const usadas=[...new Set(Object.values(S.jogos[c.id]||{}).map(r=>r.q).filter(q=>QS.includes(q)))];
+    const ordem=[...usadas,...QS.filter(q=>!usadas.includes(q))],tomadas=[];let n=0;
+    for(const k of ks){const r=cp(rec(c,k));const q=(QS.includes(r.q)&&!ocup(r.q,c.id,k)&&!tomadas.includes(r.q))?r.q:ordem.find(q=>!ocup(q,c.id,k)&&!tomadas.includes(q));
+      if(!q){toast(n?'Só havia quadra livre para '+n+' partida. Encerre uma partida para iniciar a outra.':'As 4 quadras estão ocupadas. Encerre uma partida antes de iniciar a rodada.');break}
+      r.q=q;r.st=1;tomadas.push(q);(S.jogos[c.id]??={})[k]=r;n++}
+    if(n){S.demo=false;commit();toast(n===2?'Rodada iniciada em '+tomadas.join(' e ')+'.':'Partida iniciada na '+tomadas[0]+'.')}}
   else if(d.a==='sair'){if(fila.length){toast('Ainda há alterações aguardando envio. Espere o aviso sumir antes de sair.');return}setCode('');ui.tem=undefined;render()}
   else if(d.a==='sim'){if(!S.demo&&Object.keys(S.jogos||{}).length){ui.sim=0;toast('Já existem jogos reais registrados. A simulação só funciona com o torneio zerado.');render();return}if(!ui.sim){ui.sim=1;render()}else{ui.sim=0;demo();commit();toast('Simulação carregada. Clique de novo para sortear outros placares, ou em Zerar torneio para limpar.')}}
   else if(d.a==='zero'){if(!ui.zero){ui.zero=1;render()}else{ui.zero=0;const T=S.teams;S=fresh();S.teams=T;commit();toast('Placares apagados. Equipes mantidas.')}}
@@ -530,7 +543,7 @@ document.addEventListener('change',e=>{const el=e.target,d=el.dataset;if(!d.f)re
   if(d.f==='pl')mut(d.cat,r=>{r[d.s][+d.i]=v})
   else if(d.f==='q')mut(d.cat,r=>{const b=v&&ocup(v,cur().id,d.cat);if(b&&r.st===1){toast(v+' já está com '+b.ab+'.');render();return false}r.q=v})
   else{const t=team(d.t);
-    if(d.f==='tn')t.nome=v||t.nome;
+    if(d.f==='tn')t.nome=v;
     else if(d.f==='tk')t.cap=v;
     else if(d.f==='th')t.chave=v;
     else if(d.f==='tc'){const o=S.teams.find(x=>x!==t&&x.cor===v&&v);if(o)o.cor=t.cor;t.cor=v}
